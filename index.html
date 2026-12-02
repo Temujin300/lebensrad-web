@@ -157,6 +157,11 @@ cursor:pointer}
 .vz .q{font-size:12px;color:var(--dim);grid-column:2;margin-top:2px}
 .vz .g{color:var(--gold);font-weight:800;font-size:13px;text-align:right;
 font-variant-numeric:tabular-nums}
+.warum{border:1px solid var(--gold);border-left-width:3px;border-radius:8px;padding:12px 15px;margin:12px 0 6px}
+.warum p{margin:0 0 6px}.warum p:last-child{margin:0}
+.bsp100{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:13.5px;margin:10px 0 4px}
+.bsp100 .s{color:var(--dim)}.bsp100 .g{color:var(--goldl)}
+.zh{margin:-2px 0 0;min-height:0}.zh.ok{color:var(--goldl)}
 .empf{border:1px solid var(--gold);border-left-width:3px;border-radius:8px;
 background:#241C10;padding:18px 20px;margin:28px 0 8px}
 .empf .lb{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);
@@ -1568,15 +1573,26 @@ function vertiefung(){
       genauer, Mensch für Mensch. Deshalb steht es hier nicht zur Wahl.</p>` : ''}
 
   <h3 id="blk2"><span class="n">2</span>Was wären 100 %?</h3>
+  <div class="warum">
+    <p><b>Das ist der wichtigste Teil des ganzen Lebensrads.</b> Aus diesen Zeilen entsteht deine
+    Vision ${new Date().getFullYear() + 7}: Im Mitgliederbereich baut Block 3 daraus deinen perfekten Tag,
+    und deine Ziele messen sich später daran. Nimm dir hier mehr Zeit als für die Zahlen.</p>
+    <p class="hint">100-%-Bilder fertig: <b>${bilderStand().n} von ${bilderStand().von}</b> Bereichen.
+    Am Ende „Dieses Rad speichern“, dann findet der Mitgliederbereich sie in diesem Browser.</p>
+  </div>
   <p>Jetzt die Latte. Zu jedem Bestandteil eine Zeile: <b>woran würdest du merken, dass
   es dort nichts mehr zu verbessern gibt?</b> So konkret, dass du es in einem Jahr
   nachprüfen kannst.</p>
+  ${(() => { const bs = BSP_100[ukSchluessel(b)] || BSP_100_ALLG; return `<div class="bsp100">
+    <span class="s">schwach</span><span class="s">${esc(bs[0])}</span>
+    <span class="g">stark</span><span class="g">${esc(bs[1])}</span></div>`; })()}
   ${b.unter.length ? `
   <div class="rowl">${b.unter.map((u,i) => `
     <div class="row">
       <label class="lb2" for="ziel${i}">${esc(u.name)}</label>
       <input type="text" id="ziel${i}" placeholder="100 % wären hier: …" maxlength="220"
         value="${esc(u.ziel || '')}" oninput="vtT('unter',${i},'ziel',this.value)">
+      ${(c => `<p class="hint zh${c && c[1] ? ' ok' : ''}" id="zh${i}">${c ? esc(c[0]) : ''}</p>`)(zielCheck(u.ziel, false))}
     </div>`).join('')}
   </div>` : `<p class="hint">Trag oben erst die Bestandteile ein — dann steht hier für
   jeden eine Zeile.</p>`}
@@ -1587,6 +1603,9 @@ function vertiefung(){
   Absatz liest du in einem Jahr wieder.</p>
   <textarea id="vision" placeholder="Ich bin …"
     oninput="vtV(this.value)">${esc(b.vision)}</textarea>
+  ${(c => `<p class="hint zh${c && c[1] ? ' ok' : ''}" id="zhv">${c ? esc(c[0]) : ''}</p>`)(zielCheck(b.vision, true))}
+  ${(b.unter || []).some(u => (u.ziel || '').trim()) ? `<div class="nav" style="margin-top:8px">
+    <button class="ghost" onclick="absatzVorschlag()">Absatz aus meinen Zeilen vorschlagen</button></div>` : ''}
 
   <h3 id="blk3"><span class="n">3</span>Was davon ist schon da?</h3>
   <p>Was läuft in diesem Bereich bereits gut, was hast du erreicht? Wie stark es zählt,
@@ -1728,11 +1747,68 @@ function standNeu(){
   if (el) el.innerHTML = standHtml(bereiche[vtIndex]);
 }
 
+/* 100-%-Zeilen (02.12.2026): Sie sind die Grundlage der Vision im Mitgliederbereich (Block 3 liest sie aus
+   diesem Browser). Deshalb: Warum-Kasten, Beispiel schwach/stark, Mini-Check je Zeile, Absatz-Vorschlag, Fortschritt. */
+const BSP_100 = {
+  Finanzen: ['genug Geld haben', 'Meine passiven Einnahmen decken jeden Monat alle Fixkosten, ich schaue ohne Druck aufs Konto.'],
+  Gesundheit: ['gesund sein', 'Ich laufe 10 km unter 55 Minuten, schlafe sieben Stunden und wache ohne Wecker auf.'],
+  Beruf: ['erfolgreich sein', 'Mein Unternehmen läuft vier Wochen ohne mich, ich arbeite nur noch an dem, was mich begeistert.'],
+  Liebe: ['eine gute Beziehung', 'Wir lachen jeden Tag miteinander und lösen Streit am selben Abend.'],
+  Entwicklung: ['mich weiterentwickeln', 'Ich lese jede Woche ein Buch und setze daraus jeden Monat eine Sache um.'],
+  Soziales: ['gute Freunde haben', 'Fünf Freunde, die ich nachts um drei anrufen kann, und einmal im Monat ein gemeinsamer Abend.'],
+  Spiritualitaet: ['mehr Ruhe', 'Ich beginne jeden Tag mit zwanzig Minuten Stille und weiß, wofür ich das alles mache.'],
+  Freizeit: ['mehr Freizeit', 'Ich habe jede Woche einen Tag ohne Termine und drei Reisen im Jahr, auf die ich mich freue.'],
+  Beitrag: ['etwas zurückgeben', 'Ich begleite jedes Jahr zwei junge Gründer und sehe, was daraus wird.']
+};
+const BSP_100_ALLG = ['besser werden', 'Eine Zeile, die du in einem Jahr mit Ja oder Nein nachprüfen kannst: eine Zahl, ein Bild, eine Situation.'];
+function ukSchluessel(b){
+  const l = ukListe(b);
+  return l ? Object.keys(UNTER).find(g => UNTER[g].vorschlaege === l) || null : null;
+}
+const W_WUNSCH = ['möchte','moechte','will','werde','würde','wuerde','hoffe','wünsche','wuensche','sollte','irgendwann'];
+const W_NEIN = ['nicht','kein','keine','keinen','keiner','nie','niemals','ohne'];
+/* Mini-Check einer 100-%-Zeile oder des Absatzes: [Text, ok] oder null bei leerem Feld. */
+function zielCheck(v, absatz){
+  const t = String(v || '').trim(), w = t.toLowerCase().match(/[a-zäöüß]+/g) || [];
+  if (!t) return null;
+  if (w.some(x => W_WUNSCH.includes(x))) return ['Schreib es, als wäre es schon so: „ich habe“, „ich bin“, nicht „ich möchte“.', false];
+  if (w.filter(x => W_NEIN.includes(x)).length >= (absatz ? 3 : 1)) return ['Was steht dort stattdessen? Beschreib, was da ist, nicht was fehlt.', false];
+  if (!absatz && t.length < 25) return ['Woran genau merkst du das? Eine Zahl, ein Bild oder eine Situation.', false];
+  if (absatz && t.length < 120) return ['Ein, zwei Sätze mehr: Wie fühlt es sich an, wer ist dabei?', false];
+  return [/\d/.test(t) ? '✓ konkret und nachprüfbar' : '✓ gut — eine Zahl macht es in einem Jahr noch leichter nachprüfbar', true];
+}
+function zielHinweis(id, v, absatz){
+  const el = document.getElementById(id);
+  if (!el) return;
+  const c = zielCheck(v, absatz);
+  el.textContent = c ? c[0] : '';
+  el.className = 'hint zh' + (c && c[1] ? ' ok' : '');
+}
+/* Bereiche, deren 100-%-Bild steht: Absatz geschrieben oder jede Bestandteil-Zeile ausgefüllt. */
+function bilderStand(){
+  const fertig = bereiche.filter(b => (b.vision || '').trim().length >= 60
+    || ((b.unter || []).length && b.unter.every(u => (u.ziel || '').trim())));
+  return {n: fertig.length, von: bereiche.length};
+}
+function absatzVorschlag(){
+  const b = bereiche[vtIndex];
+  const z = (b.unter || []).map(u => (u.ziel || '').trim()).filter(Boolean)
+    .map(s => s.charAt(0).toUpperCase() + s.slice(1)).map(s => /[.!?]$/.test(s) ? s : s + '.');
+  if (!z.length) { alert('Schreib erst ein paar 100-%-Zeilen darüber.'); return; }
+  if ((b.vision || '').trim() && !confirm('Deinen Absatz durch den Vorschlag ersetzen?')) return;
+  const ta = document.getElementById('vision');
+  ta.value = z.join(' ');
+  vtV(ta.value);
+  zielHinweis('zhv', ta.value, true);
+  ta.focus();
+}
+
 /* Text schreibt direkt ins Modell, OHNE render — sonst springt der Cursor weg. */
-function vtV(v){ bereiche[vtIndex].vision = v; entwurfMerken(); }
+function vtV(v){ bereiche[vtIndex].vision = v; entwurfMerken(); zielHinweis('zhv', v, true); }
 function vtT(feld, i, schluessel, v){
   const x = bereiche[vtIndex][feld][i];
   if (x) { x[schluessel] = v; entwurfMerken(); }
+  if (feld === 'unter' && schluessel === 'ziel') zielHinweis('zh' + i, v, false);
 }
 function vtG(feld, i, v){
   const x = bereiche[vtIndex][feld][i];
@@ -2053,7 +2129,10 @@ function verlaufHtml(){
     ${alle.length ? '<button class="ghost" onclick="verlaufLoeschen()">Verlauf löschen</button>' : ''}
   </div>
   <p class="hint">Die Räder liegen nur in diesem Browser — nicht auf einem Server, nicht
-  auf deinen anderen Geräten. Sichere sie als Datei, bevor du Websitedaten löschst.</p>`;
+  auf deinen anderen Geräten. Sichere sie als Datei, bevor du Websitedaten löschst.</p>
+  <p class="hint">Deine 100-%-Bilder (${bilderStand().n} von ${bilderStand().von} Bereichen) sind die Grundlage
+  deiner Vision im Mitgliederbereich. Machst du dort auf einem anderen Gerät weiter, nimm die Datei aus
+  „Verlauf sichern“ mit und lade sie in der Station „Deine Vision“.</p>`;
   return h;
 }
 
