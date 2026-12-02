@@ -54,6 +54,7 @@ input[type=text]:focus-visible,input[type=email]:focus-visible{outline:2px solid
 .hp{position:absolute;left:-9999px;height:0;overflow:hidden}
 .mailk input{width:100%;max-width:360px;display:block;margin:0 0 10px}
 .nav{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:22px}
+.nav[hidden]{display:none}
 .hint{font-size:12.5px;color:var(--dim)}
 
 /* Bereichsliste beim Anlegen */
@@ -70,6 +71,12 @@ border-radius:6px;padding:6px 8px;font-family:inherit;font-size:13px}
 .zeile select.wicht{color:var(--fg);min-width:98px}
 .zeile select.wicht.leer{color:var(--dim);border-color:var(--line)}
 .zeile select.wicht:not(.leer){border-color:var(--goldd)}
+/* iPhone: Name in die erste Zeile, Auswahl und „entfernen“ darunter — sonst 460 px breit.
+   16 px in Feldern, damit Safari beim Antippen nicht hineinzoomt. */
+@media(max-width:520px){.zeile{flex-wrap:wrap;row-gap:8px}
+.zeile .t{flex:1 1 calc(100% - 40px)}
+.zeile select{font-size:16px;flex:1 1 0;min-width:0}
+.zeile select.wicht{min-width:0;flex:0 0 auto}}
 .intro{max-width:640px}
 .intro h1{margin-bottom:.35em}
 .intro .lead{font-size:19px;line-height:1.55;color:#EDEDED;margin:0 0 1.1em}
@@ -117,7 +124,8 @@ h3 .n{color:var(--gold);margin-right:9px;font-variant-numeric:tabular-nums}
 .row{background:var(--card);border:1px solid var(--line);border-radius:8px;
 padding:11px 13px;display:flex;flex-direction:column;gap:9px}
 .row .kopf{display:grid;grid-template-columns:1fr 104px 30px;gap:10px;align-items:center}
-.row input[type=text]{background:#161616;padding:9px 11px;font-size:15px}
+.row input[type=text]{background:#161616;padding:9px 11px;font-size:16px}
+.row textarea.ziel{background:#161616;padding:9px 11px;min-height:0;line-height:1.45}
 .row select{background:#111;border:1px solid var(--line);color:var(--fg);border-radius:6px;
 padding:9px 8px;font-family:inherit;font-size:14px;width:100%}
 .row select:focus-visible{outline:2px solid var(--goldl);outline-offset:1px}
@@ -1577,7 +1585,7 @@ function vertiefung(){
     <p><b>Das ist der wichtigste Teil des ganzen Lebensrads.</b> Aus diesen Zeilen entsteht deine
     Vision ${new Date().getFullYear() + 7}: Im Mitgliederbereich baut Block 3 daraus deinen perfekten Tag,
     und deine Ziele messen sich später daran. Nimm dir hier mehr Zeit als für die Zahlen.</p>
-    <p class="hint">100-%-Bilder fertig: <b>${bilderStand().n} von ${bilderStand().von}</b> Bereichen.
+    <p class="hint">100-%-Bilder fertig: <b id="bstand">${bilderStand().n} von ${bilderStand().von}</b> Bereichen.
     Am Ende „Dieses Rad speichern“, dann findet der Mitgliederbereich sie in diesem Browser.</p>
   </div>
   <p>Jetzt die Latte. Zu jedem Bestandteil eine Zeile: <b>woran würdest du merken, dass
@@ -1590,8 +1598,9 @@ function vertiefung(){
   <div class="rowl">${b.unter.map((u,i) => `
     <div class="row">
       <label class="lb2" for="ziel${i}">${esc(u.name)}</label>
-      <input type="text" id="ziel${i}" placeholder="100 % wären hier: …" maxlength="220"
-        value="${esc(u.ziel || '')}" oninput="vtT('unter',${i},'ziel',this.value)">
+      <textarea class="ziel" id="ziel${i}" rows="3" placeholder="100 % wären hier: …" maxlength="220"
+        onkeydown="if(event.key==='Enter')event.preventDefault()"
+        oninput="vtT('unter',${i},'ziel',einzeilig(this.value))">${esc(u.ziel || '')}</textarea>
       ${(c => `<p class="hint zh${c && c[1] ? ' ok' : ''}" id="zh${i}">${c ? esc(c[0]) : ''}</p>`)(zielCheck(u.ziel, false))}
     </div>`).join('')}
   </div>` : `<p class="hint">Trag oben erst die Bestandteile ein — dann steht hier für
@@ -1604,7 +1613,7 @@ function vertiefung(){
   <textarea id="vision" placeholder="Ich bin …"
     oninput="vtV(this.value)">${esc(b.vision)}</textarea>
   ${(c => `<p class="hint zh${c && c[1] ? ' ok' : ''}" id="zhv">${c ? esc(c[0]) : ''}</p>`)(zielCheck(b.vision, true))}
-  ${(b.unter || []).some(u => (u.ziel || '').trim()) ? `<div class="nav" style="margin-top:8px">
+  ${(b.unter || []).length ? `<div class="nav" id="absatzknopf" style="margin-top:8px"${(b.unter || []).some(u => (u.ziel || '').trim()) ? '' : ' hidden'}>
     <button class="ghost" onclick="absatzVorschlag()">Absatz aus meinen Zeilen vorschlagen</button></div>` : ''}
 
   <h3 id="blk3"><span class="n">3</span>Was davon ist schon da?</h3>
@@ -1766,7 +1775,8 @@ function ukSchluessel(b){
   return l ? Object.keys(UNTER).find(g => UNTER[g].vorschlaege === l) || null : null;
 }
 const W_WUNSCH = ['möchte','moechte','will','werde','würde','wuerde','hoffe','wünsche','wuensche','sollte','irgendwann'];
-const W_NEIN = ['nicht','kein','keine','keinen','keiner','nie','niemals','ohne'];
+/* „ohne“ zählt nicht: „wache ohne Wecker auf“, „läuft ohne mich“ beschreiben, was da ist (stehen so in BSP_100). */
+const W_NEIN = ['nicht','kein','keine','keinen','keiner','nie','niemals'];
 /* Mini-Check einer 100-%-Zeile oder des Absatzes: [Text, ok] oder null bei leerem Feld. */
 function zielCheck(v, absatz){
   const t = String(v || '').trim(), w = t.toLowerCase().match(/[a-zäöüß]+/g) || [];
@@ -1804,11 +1814,19 @@ function absatzVorschlag(){
 }
 
 /* Text schreibt direkt ins Modell, OHNE render — sonst springt der Cursor weg. */
-function vtV(v){ bereiche[vtIndex].vision = v; entwurfMerken(); zielHinweis('zhv', v, true); }
+function vtV(v){ bereiche[vtIndex].vision = v; entwurfMerken(); zielHinweis('zhv', v, true); bilderLive(); }
 function vtT(feld, i, schluessel, v){
   const x = bereiche[vtIndex][feld][i];
   if (x) { x[schluessel] = v; entwurfMerken(); }
-  if (feld === 'unter' && schluessel === 'ziel') zielHinweis('zh' + i, v, false);
+  if (feld === 'unter' && schluessel === 'ziel') { zielHinweis('zh' + i, v, false); bilderLive(); }
+}
+/* 100-%-Zeilen sind mehrzeilige Felder (iPhone), bleiben aber eine Zeile: eingefügte Umbrüche raus. */
+function einzeilig(v){ return String(v || '').replace(/\s*\n\s*/g, ' '); }
+/* Fortschritt und Absatz-Knopf beim Tippen nachziehen, ohne render (Fokus bleibt). */
+function bilderLive(){
+  const st = document.getElementById('bstand'), kn = document.getElementById('absatzknopf');
+  if (st) { const s = bilderStand(); st.textContent = s.n + ' von ' + s.von; }
+  if (kn) kn.hidden = !(bereiche[vtIndex].unter || []).some(u => (u.ziel || '').trim());
 }
 function vtG(feld, i, v){
   const x = bereiche[vtIndex][feld][i];
