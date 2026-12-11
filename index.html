@@ -305,14 +305,17 @@ const MAX = 8, MIN = 4;
    Formel aus der Mastermind: „X ist nicht alles, aber ohne X ist alles nichts." */
 const ESSENZIELL = [
   {id:'bez',  name:'Beziehungen',  lang:'Beziehungen und soziale Kontakte',
-   kern:['beziehung','liebe','partner','ehe','paar','familie','sozial','freunde'],
-   auch:['kontakt','umfeld','netzwerk','gemeinschaft']},
+   kern:['beziehung','liebe','partner','ehe','paar','familie','sozial','freunde',
+         'love','relationship','family','friends'],
+   auch:['kontakt','umfeld','netzwerk','gemeinschaft','social','people']},
   {id:'fin',  name:'Finanzen',     lang:'Finanzen und Beruf',
-   kern:['finanz','geld','vermögen','vermoegen','einkommen','wohlstand'],
+   kern:['finanz','geld','vermögen','vermoegen','einkommen','wohlstand',
+         'money','finance','wealth','income'],
    auch:['beruf','karriere','arbeit','job','unternehm','business','firma',
-         'geschäft','geschaeft']},
+         'geschäft','geschaeft','career','work']},
   {id:'ges',  name:'Gesundheit',   lang:'Gesundheit und Energie',
-   kern:['gesund','fitness','körper','koerper','figur','aussehen'],
+   kern:['gesund','fitness','körper','koerper','figur','aussehen',
+         'health','body'],
    auch:['sport','ernährung','ernaehrung','schlaf']}];
 
 /* ====================== Die zehn Intelligenzen ======================
@@ -468,26 +471,40 @@ function achsenHtml(){
     uebrigen fuellen die anderen Tests.</p>`;
 }
 
-/* Ordnet die drei essenziellen Bereiche selbst zu: je essenziellem Bereich gewinnt der
-   Bereich mit den meisten Treffern, bei Gleichstand das laengste Suchwort — dasselbe
-   Verfahren wie bei den Unterkriterien.
+/* Schlaegt fuer jeden Bereich den essenziellen Bereich mit den meisten Treffern vor.
+   🔴 Frank 11.12.2026 (Fall Cüneyt): „alle Lebensbereiche entweder Gesundheit, Finanzen
+   oder Beziehungen zugeordnet." Mehrere eigene Bereiche koennen also DENSELBEN
+   essenziellen abdecken (z. B. Partnerschaft und Freunde → Beziehungen). Bis dahin war
+   jede Rolle nur einmal vergebbar — wer mehr als drei Bereiche hatte, konnte den Rest
+   nicht zuordnen.
    🔴 Ein von Hand gesetzter Wert wird NIE ueberschrieben. Deshalb merkt sich jeder
    Bereich in essAuto, ob die Zuordnung ein Vorschlag ist oder eine Entscheidung. */
 function autoZuordnen(){
-  bereiche.forEach(b => { if (b.essAuto) { b.ess = null; b.essAuto = false; } });
-  const belegt = new Set(bereiche.filter(b => b.ess).map(b => b.ess));
-  ESSENZIELL.forEach(e => {
-    if (belegt.has(e.id)) return;
+  bereiche.forEach(b => {
+    if (b.ess && !b.essAuto) return;
+    const n = b.name.toLowerCase();
     let best = null, bp = 0;
-    bereiche.forEach(b => {
-      if (b.ess) return;
-      const n = b.name.toLowerCase();
+    ESSENZIELL.forEach(e => {
       const p = e.kern.filter(w => n.includes(w)).length * 2
               + e.auch.filter(w => n.includes(w)).length;
-      if (p > bp){ best = b; bp = p; }
+      if (p > bp){ best = e; bp = p; }
     });
-    if (best){ best.ess = e.id; best.essAuto = true; }
+    b.ess = best ? best.id : null;
+    b.essAuto = !!best;
   });
+}
+/* Krisenregel je ESSENZIELLEM Bereich, nicht je eigenem Bereich: decken zwei eigene
+   Bereiche „Beziehungen" ab, zaehlen sie zusammen als einer (Mittel der Werte). Sonst
+   wuerden zwei schwache Beziehungs-Bereiche allein schon eine „Krise" ausloesen, obwohl
+   die Methode zwei der DREI essenziellen meint. */
+function essWert(e){
+  const z = bereiche.filter(b => b.ess === e.id && b.wert !== null);
+  return z.length ? z.reduce((a,b) => a + b.wert, 0) / z.length : null;
+}
+function kriseEss(){
+  return ESSENZIELL.map(e => ({e, w: essWert(e),
+      namen: bereiche.filter(b => b.ess === e.id).map(b => b.name)}))
+    .filter(x => x.w !== null && x.w < KRISE_UNTER);
 }
 /* Krisenschwelle im Wortlaut: „Eine echte Lebenskrise tritt oft dann ein, wenn
    mindestens zwei der essenziellen Lebensbereiche auf unter zwanzig Prozent
@@ -553,7 +570,7 @@ function anlegen(){
         ? 'automatisch vorgeschlagen — du kannst es ändern' : 'essenzieller Bereich'}">
       <option value=""${b.ess ? '' : ' selected'}>—</option>
       ${ESSENZIELL.map(e => `<option value="${e.id}"${b.ess === e.id ? ' selected' : ''}
-        ${belegt(e.id, i) ? ' disabled' : ''}>${e.name}</option>`).join('')}
+        >${e.name}</option>`).join('')}
     </select>
     <button class="ghost" onclick="weg(${i})">entfernen</button></div>`).join('')}
   </div>
@@ -563,7 +580,8 @@ function anlegen(){
     const kopf = `Drei Bereiche sind in jedem Leben essenziell: <b>Beziehungen,
       Finanzen, Gesundheit</b>. „Finanzen ist nicht alles, aber ohne Finanzen ist alles
       nichts“ — und so für alle drei. Welcher deiner Bereiche welchen davon abdeckt,
-      steht im Feld rechts neben dem Namen.`;
+      steht im Feld rechts neben dem Namen. Mehrere deiner Bereiche dürfen denselben
+      abdecken.`;
     if (fehlend().length)
       return `<div class="warn"><b>Offen: ${fehlend().map(e => e.name).join(', ')}.</b><br>
         ${kopf} <b>Ohne die Zuordnung fällt die Krisenregel aus</b> — der einzige Teil
@@ -632,9 +650,8 @@ function wichtigSetzen(i, v){
   bereiche[i].wichtig = v === '' ? null : Number(v);
   render();
 }
-/* Jede essenzielle Rolle kann nur einmal vergeben werden — sonst waere „Beziehungen"
-   doppelt abgedeckt und „Gesundheit" gar nicht, ohne dass es auffaellt. */
-function belegt(id, ausser){ return bereiche.some((b,j) => j !== ausser && b.ess === id); }
+/* Mehrfachvergabe ist erlaubt (11.12.2026). Dass dabei ein essenzieller Bereich ganz
+   fehlt, faellt trotzdem auf: fehlend() meldet ihn oben und in der Krisenbetrachtung. */
 function zuordnen(i, id){
   /* Von Hand gesetzt heisst entschieden — ab hier fasst die Automatik den Bereich
      nicht mehr an. Nimmt der Nutzer eine Zuordnung weg, die ein anderer Bereich
@@ -1079,13 +1096,14 @@ function rangFeedback(){
   const soll = [...bereiche].sort((a,b) => prioWert(a) - prioWert(b))[0];
   const werte = bereiche.map(wertVon);
   const schnitt = werte.reduce((a,b) => a+b, 0) / werte.length;
-  const krise = bereiche.filter(b => b.ess && b.wert < KRISE_UNTER);
+  const krise = kriseEss();
   const schwer8 = b => (b.schwer || []).filter(x => (x.g || 0) >= 8).length;
   const out = [];
 
   if (krise.length >= 2){
-    out.push({art:'rot', t:`<b>${krise.map(b => esc(b.name)).join(' und ')}</b> liegen
-      unter ${KRISE_UNTER} und decken essenzielle Bereiche ab. Solange das so ist, ist die
+    out.push({art:'rot', t:`<b>${krise.map(k => esc(k.e.name)).join(' und ')}</b>
+      (${krise.map(k => k.namen.map(esc).join(', ')).join(' · ')}) liegen unter
+      ${KRISE_UNTER}. Solange das so ist, ist die
       Reihenfolge der übrigen zweitrangig — die Methode nennt genau diese Lage eine
       Lebenskrise.`});
   }
@@ -2209,17 +2227,18 @@ function gegenHtml(){
    schwacher essenzieller, und genau diese Unterscheidung ist der Punkt. */
 function kriseHtml(){
   const offen = fehlend();
-  const zug = bereiche.filter(b => b.ess);
-  const unten = zug.filter(b => b.wert < KRISE_UNTER);
+  const unten = kriseEss();
+  const nm = k => `${esc(k.e.name)} (${k.namen.map(esc).join(', ')})`;
   let h = '';
   if (unten.length >= 2){
-    h += `<div class="warn"><b>Zwei essenzielle Bereiche liegen unter 2.</b>
-      ${unten.map(b => esc(b.name)).join(' und ')} — beides Bereiche, ohne die alles
+    h += `<div class="warn"><b>${unten.length === 3 ? 'Alle drei essenziellen' : 'Zwei essenzielle'}
+      Bereiche liegen unter 2.</b>
+      ${unten.map(nm).join(' und ')} — Bereiche, ohne die alles
       andere nicht trägt. Die Methode nennt genau diese Lage eine Lebenskrise. Das ist
       keine Wertung deines Rades, sondern der Hinweis, hier zuerst hinzuschauen.</div>`;
   } else if (unten.length === 1){
-    h += `<p><b>${esc(unten[0].name)}</b> liegt unter 2 und deckt einen der drei
-      essenziellen Bereiche ab. Einer allein ist noch keine Krise — aber es ist der
+    h += `<p><b>${nm(unten[0])}</b> liegt unter 2 — einer der drei
+      essenziellen Bereiche. Einer allein ist noch keine Krise — aber es ist der
       Bereich, der die anderen am ehesten mitzieht.</p>`;
   }
   if (offen.length){
