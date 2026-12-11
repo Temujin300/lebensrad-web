@@ -52,6 +52,13 @@ input[type=text],input[type=email]{background:#111;border:1px solid var(--line);
 border-radius:6px;padding:13px;font-size:16px;font-family:inherit;width:100%}
 input[type=text]:focus-visible,input[type=email]:focus-visible{outline:2px solid var(--goldl);outline-offset:1px}
 .hp{position:absolute;left:-9999px;height:0;overflow:hidden}
+/* Fortschritt + Speicherstand oben auf jeder Seite (11.12.2026) */
+.lauf{margin:0 0 22px;font-size:13px;color:var(--dim)}
+.lauf .bahn{height:6px;background:#111;border:1px solid var(--line);border-radius:4px;overflow:hidden;margin:0 0 6px}
+.lauf .bahn i{display:block;height:100%;background:var(--gold)}
+.lauf b{color:var(--goldl);font-weight:600}
+.kontakt{border:1px solid var(--goldd);border-left-width:3px;border-radius:8px;padding:14px 16px;margin:22px 0}
+.kontakt input{width:100%;max-width:360px;display:block;margin:8px 0 0}
 .mailk input{width:100%;max-width:360px;display:block;margin:0 0 10px}
 .nav{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:22px}
 .nav[hidden]{display:none}
@@ -536,8 +543,20 @@ function introSeite(){
     am schlechtesten dasteht.</p>
     <p class="meta">Vier bis acht eigene Bereiche &middot; dein Tempo &middot;
     l&auml;uft in deinem Browser, dein Zwischenstand bleibt erhalten</p>
+    <div class="kontakt">
+      <b>F&uuml;r deine Lebensinventur:</b> Trag Name und Mail ein, mit der du im
+      Mitgliederbereich angemeldet bist. Sobald dein Rad ausgemalt ist (Schritt 2), wird
+      dein Ergebnis automatisch gespeichert &mdash; ohne dass eine Mail verschickt wird.
+      Die Schritte danach vertiefen es nur noch.
+      <input id="k-name" type="text" placeholder="Dein Name" autocomplete="name"
+        value="${esc(kontakt.name)}" oninput="kontaktSetzen()">
+      <input id="k-mail" type="email" placeholder="deine@adresse.de" autocomplete="email"
+        value="${esc(kontakt.mail)}" oninput="kontaktSetzen()">
+      <p class="hint" style="margin:8px 0 0">Ohne Mail l&auml;uft alles nur in deinem
+      Browser. &Uuml;bertragen werden nur Zahlen und Bereichsnamen, nie deine Texte.</p>
+    </div>
     <div class="nav">
-      <button class="go" onclick="intro=false;render();window.scrollTo(0,0)">Anfangen</button>
+      <button class="go" onclick="kontaktSetzen();intro=false;render();window.scrollTo(0,0)">Anfangen</button>
     </div>
   </div>`;
 }              // 0 = Bereiche anlegen, 1 = Rad
@@ -1229,8 +1248,8 @@ function abschluss(){
     Die Mail geht an dich, eine Kopie an Frank Linke; er liest sie selbst.
     Wenn du das nicht willst, sichere dir den Durchgang und die Vorsätze als Datei —
     die Knöpfe darunter tun genau das, ohne dass irgendetwas gesendet wird.</p>
-    <input id="lw-name" type="text" placeholder="Dein Name" autocomplete="name">
-    <input id="lw-mail" type="email" placeholder="deine@adresse.de" autocomplete="email">
+    <input id="lw-name" type="text" placeholder="Dein Name" autocomplete="name" value="${esc(kontakt.name)}">
+    <input id="lw-mail" type="email" placeholder="deine@adresse.de" autocomplete="email" value="${esc(kontakt.mail)}">
     <p class="hp"><input id="lw-web" type="text" tabindex="-1" autocomplete="off"></p>
     <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;margin:10px 0">
       <input id="lw-erinnerung" type="checkbox" style="margin-top:4px">
@@ -2308,6 +2327,80 @@ function radText(){
   }
   return z.join('\n');
 }
+/* Kontakt fuer das automatische Speichern (11.12.2026, Frank: „die TN kommen nicht bis zum
+   Senden"). Elf Durchgaenge am 11.12. endeten alle in Schritt 3 — das Ergebnis lag nie auf dem
+   Server. Jetzt reicht die Mail am Anfang: Sobald das Rad ausgemalt ist, wird gespeichert.
+   🔴 Ohne `text` verschickt speichern.php KEINE Mail, legt den Satz aber ab. Die Mail mit dem
+   Rad gibt es weiter nur ueber den Knopf in Schritt 5. */
+const KONTAKT = 'lebensrad_kontakt_v1';
+let kontakt = (() => { try { return Object.assign({name:'', mail:''},
+  JSON.parse(localStorage.getItem(KONTAKT) || '{}')); } catch(e){ return {name:'', mail:''}; } })();
+let gespeichertAm = null, letzterSatz = null, speicherTimer = null;
+function kontaktSetzen(){
+  const n = document.getElementById('k-name'), m = document.getElementById('k-mail');
+  if (n) kontakt.name = n.value.trim().slice(0,120);
+  if (m) kontakt.mail = m.value.trim().slice(0,200);
+  try { localStorage.setItem(KONTAKT, JSON.stringify(kontakt)); } catch(e){}
+}
+const mailOk = m => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(m || '');
+function radDaten(name, mail){
+  const werte = {};
+  bereiche.forEach(b => { werte[b.name] = wertVon(b); });
+  const alle = Object.values(werte);
+  return {
+    test: TEST, name: name, mail: mail, stand: STAND,
+    achsen: achsenWerte(100),
+    gesamt: alle.length ? Math.round(alle.reduce((a,b) => a+b, 0) / alle.length * 10) / 10 : null,
+    kennzahlen: {
+      spanne: Math.round((Math.max(...alle) - Math.min(...alle)) * 10) / 10,
+      schwaechster: (schwaechster() || {}).name || null,
+      vorsaetze: zielListe().filter(x => x.vor).length,
+      wichtig: wichtigJeAchse()
+    },
+    dimensionen: werte,
+    antworten: bereiche.map(b => ({name: b.name, ess: b.ess || null, wert: b.wert,
+      wichtig: b.wichtig, standort: standort(b)}))
+  };
+}
+function radFertigGemalt(){
+  return bereiche.length >= MIN && bereiche.every(b => b.wert !== null);
+}
+/* Still speichern: nur wenn Name + Mail da, das Rad ausgemalt und sich seit dem letzten
+   Speichern etwas geaendert hat. Kurz verzoegert, damit nicht jeder Pinselstrich sendet. */
+function stillSpeichern(){
+  clearTimeout(speicherTimer);
+  if (intro || seite < 1 || !radFertigGemalt()) return;
+  if (kontakt.name.length < 2 || !mailOk(kontakt.mail)) return;
+  speicherTimer = setTimeout(async () => {
+    let d;
+    try { d = radDaten(kontakt.name, kontakt.mail); } catch(e){ return; }
+    const roh = JSON.stringify(d);
+    if (roh === letzterSatz) return;
+    try {
+      const res = await fetch(ENDPUNKT, {method:'POST',
+        headers:{'Content-Type':'application/json'}, body: roh, keepalive: true});
+      const a = await res.json();
+      if (a && a.ok){
+        letzterSatz = roh;
+        gespeichertAm = new Date().toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+        const z = document.getElementById('lauf-stand');
+        if (z) z.innerHTML = laufStand();
+      }
+    } catch(e){}
+  }, 1500);
+}
+function laufStand(){
+  if (gespeichertAm) return ` · <b>✓ Ergebnis gespeichert (${gespeichertAm})</b>`;
+  if (!mailOk(kontakt.mail)) return seite >= 1
+    ? ' · noch nicht gespeichert — Mail in Schritt 5 eintragen' : '';
+  return radFertigGemalt() ? ' · wird gespeichert …' : ' · wird gespeichert, sobald das Rad ausgemalt ist';
+}
+function laufHtml(){
+  const namen = ['Bereiche', 'Rad ausmalen', 'Vertiefen', 'Dein Rad', 'Abschluss'];
+  return `<div class="lauf"><div class="bahn"><i style="width:${(seite+1)/SCHRITTE*100}%"></i></div>
+    Schritt ${seite+1} von ${SCHRITTE} · ${namen[seite] || ''}<span id="lauf-stand">${laufStand()}</span></div>`;
+}
+
 async function radSenden(){
   const st = document.getElementById('lw-status');
   const name = (document.getElementById('lw-name').value || '').trim();
@@ -2316,36 +2409,19 @@ async function radSenden(){
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(mail)){
     st.textContent = 'Die Adresse sieht nicht richtig aus.'; return; }
   st.textContent = 'Wird gesendet …';
-  const werte = {};
-  bereiche.forEach(b => { werte[b.name] = wertVon(b); });
-  const alle = Object.values(werte);
+  kontakt.name = name; kontakt.mail = mail;
+  try { localStorage.setItem(KONTAKT, JSON.stringify(kontakt)); } catch(e){}
   try {
+    const satz = Object.assign(radDaten(name, mail), {
+      web: document.getElementById('lw-web').value,   // Honigtopf
+      /* Opt-in: ohne Haken schickt der Erinnerungslauf nichts. */
+      erinnerung: (document.getElementById('lw-erinnerung') || {}).checked === true,
+      /* 🔴 Frank 04.09.2026: nur ZAHLEN und Bereichsnamen, keine Texte. */
+      text: radText()
+    });
     const res = await fetch(ENDPUNKT, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        test: TEST, name: name, mail: mail,
-        web: document.getElementById('lw-web').value,   // Honigtopf
-        stand: STAND,                 // ab lw-2 stehen die Achsen auf 0–100
-        /* Opt-in: ohne Haken schickt der Erinnerungslauf nichts. Die Adresse wurde fuer
-           ein Ergebnis gegeben, nicht fuer wiederkehrende Post. */
-        erinnerung: (document.getElementById('lw-erinnerung') || {}).checked === true,
-        achsen: achsenWerte(100),     // die gemeinsame Achse des Mastermind Profile
-        gesamt: alle.length ? Math.round(alle.reduce((a,b) => a+b, 0) / alle.length * 10) / 10 : null,
-        kennzahlen: {
-          spanne: Math.round((Math.max(...alle) - Math.min(...alle)) * 10) / 10,
-          schwaechster: (schwaechster() || {}).name || null,
-          vorsaetze: zielListe().filter(x => x.vor).length,
-          wichtig: wichtigJeAchse()   // Achse -> 1–10, gewichtet den Mastermind Index
-        },
-        dimensionen: werte,
-        /* 🔴 Frank am 04.09.2026: „nein, sie muessen mir nichts schicken, so lassen."
-           Im Lebensrad stehen Beziehungs-, Geld- und Gesundheitsthemen im Klartext.
-           Uebertragen werden deshalb ausschliesslich ZAHLEN und die selbst gewaehlten
-           Bereichsnamen — keine Vision, keine Herausforderungen, keine Notizen. */
-        antworten: bereiche.map(b => ({name: b.name, ess: b.ess || null, wert: b.wert,
-          wichtig: b.wichtig, standort: standort(b)})),
-        text: radText()
-      })
+      body: JSON.stringify(satz)
     });
     const d = await res.json();
     if (d && d.ok){
@@ -2399,7 +2475,9 @@ function render(){
   else if (seite === 2) vertiefung();
   else if (seite === 3) fertig();
   else abschluss();
+  app.insertAdjacentHTML('afterbegin', laufHtml());
   app.insertAdjacentHTML('beforeend', fussHtml());
+  stillSpeichern();
 }
 entwurfLaden();
 render();
